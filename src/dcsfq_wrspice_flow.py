@@ -3766,6 +3766,7 @@ def adaptive_yield_for_design(
     timing: CircuitTiming = CircuitTiming(),
     wrspice_command: str = "/usr/local/xictools/bin/wrspice",
     pywrspice_path: Optional[str | os.PathLike[str]] = None,
+    workers: int = 1,
     rng: np.random.Generator | int | None = None,
     require_low_and_high: bool = True,
     fail_on_error: bool = False,

@@ -1,0 +1,354 @@
+% Compile with pdflatex twice. All figures and numerical snapshots are embedded.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.84in,top=0.89in,bottom=0.86in,headheight=15pt,headsep=17pt,footskip=30pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,fancyhdr,tikz}
+\usetikzlibrary{arrows.meta,decorations.pathmorphing}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{132F48}
+\definecolor{sea}{HTML}{006962}
+\definecolor{detail}{HTML}{43596D}
+\definecolor{rulecolor}{HTML}{C9D9DC}
+\definecolor{copper}{HTML}{B45222}
+\hypersetup{colorlinks=true,urlcolor=sea,linkcolor=sea,pdftitle={DC-to-SFQ input cell design},pdfsubject={Static synthesis, ramp dynamics and loaded WRspice verification}}
+\renewcommand{\familydefault}{\sfdefault}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{sea}\bfseries DC-TO-SFQ CONVERTER}
+\fancyhead[R]{\small\color{detail}Design note\quad / \quad December 2026}
+\fancyfoot[L]{\small\href{https://github.com/appwagner/dcsfq-design}{appwagner/dcsfq-design}}
+\fancyfoot[R]{\small\color{detail} \currenttopic\quad $\vert$\quad \thepage}
+\renewcommand{\headrule}{\color{rulecolor}\hrule width\headwidth height 0.6pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4.6pt}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+\newcommand{\currenttopic}{}
+\newcommand{\topic}[3]{
+\renewcommand{\currenttopic}{#2}\pdfbookmark[0]{#3}{topic#1}%
+{\color{sea}\bfseries\small #1 \quad / \quad \MakeUppercase{#2}\par}\vspace{2pt}%
+{\fontsize{20.74}{24}\selectfont\bfseries\color{ink}#3\par}\vspace{3pt}}
+\newcommand{\sub}[1]{\par\vspace{5pt}{\color{sea}\bfseries\large #1\par}\nobreak}
+\newcommand{\figtext}[1]{{\small\color{detail}#1\par}}
+\newcommand{\code}[1]{{\small\ttfamily\detokenize{#1}}}
+\newcommand{\Ic}{I_*}
+\newcommand{\etac}{\eta_{i,c}}
+\newcommand{\etau}{\eta_{i,U}}
+\newcommand{\etasw}{\eta_{i,\mathrm{switch}}}
+\newcommand{\phiv}{\boldsymbol\phi}
+\newcommand{\EJ}{E_*}
+\newcommand{\halfpi}{\tfrac{\pi}{2}}
+\newcommand{\quartpi}{\tfrac{\pi}{4}}
+\newcommand{\ohm}{\,\Omega}
+\newcommand{\ua}{\,\mu\mathrm{A}}
+\newcommand{\ps}{\,\mathrm{ps}}
+\newcommand{\pH}{\,\mathrm{pH}}
+\newcommand{\ground}[2]{\draw (#1,#2)--++(0,-.13)++(-.21,0)--++(.42,0)++(-.35,-.085)--++(.28,0)++(-.20,-.085)--++(.12,0);}
+\newcommand{\jj}[3]{\draw[fill=white] (#1,#2) circle(.163);
+ \draw (#1,#2)++(-.115,-.115)--++(.23,.23) (#1,#2)++(-.115,.115)--++(.23,-.23);
+ \node[anchor=west] at (#1+.19,#2){$#3$};}
+\tikzset{coil/.style={decorate,decoration={coil,aspect=.44,segment length=5pt,amplitude=3.4pt,pre length=5pt,post length=5pt}}, wire/.style={line width=.85pt,draw=ink},arr/.style={-{Stealth[length=5pt]},draw=sea,line width=1.05pt}}
+\begin{document}
+\color{ink}\raggedright
+\topic{01}{Circuit}{Designing a DC-to-SFQ input cell}
+The circuit should convert one above-threshold input pulse into one transmitted single flux quantum (SFQ) pulse and remain quiet below threshold. A useful design must meet both requirements over a range of bias currents. The first step is to fix two operating points. This reduces the initial search to a junction ratio and an input inductance.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,wire,font=\small]
+\draw[coil] (0,0)--(0,1.35);
+\node[left] at (-.18,.65) {$L_s$};
+\draw (0,1.35)--(0,2.85)--(2.6,2.85)--(2.6,0);
+\jj{0}{2.1}{J_2}\jj{2.6}{1.2}{J_1}
+\draw[coil] (2.6,2.85)--(5.0,2.85) node[midway,above=5pt]{$L_1$};
+\draw[coil] (5.0,2.85)--(7.4,2.85) node[midway,above=5pt]{$L_2$};
+\draw (7.4,2.85)--(7.4,0);\jj{7.4}{1.2}{J_3}
+\draw[coil] (7.4,2.85)--(9.65,2.85) node[midway,above=5pt]{$L_{\rm cpl}$};
+\draw[coil] (9.65,2.85)--(11.95,2.85) node[midway,above=5pt]{$L_{\rm JTL}$};
+\draw (9.65,2.85)--(9.65,0) (11.95,2.85)--(11.95,0);
+\jj{9.65}{1.2}{J_4}\jj{11.95}{1.2}{J_5}
+\foreach \x in {0,2.6,7.4,9.65,11.95}{\ground{\x}{0}}
+\foreach \x in {2.6,5,7.4,9.65,11.95}{\fill[ink] (\x,2.85) circle(.06);}
+\fill[ink] (0,1.35) circle(.06);
+\draw[arr] (-1.05,1.35)--(-.055,1.35) node[midway,above]{$I_i$};
+\draw[arr] (5,3.87)--(5,2.91) node[midway,right]{$I_b$};
+\foreach \x in {9.65,11.95}{\draw[arr] (\x,3.87)--(\x,2.91) node[midway,right]{$I_T$};}
+\node[below right] at (0,1.4){\ttfamily n2};
+\node[above] at (2.6,2.9){\ttfamily n1};
+\node[below] at (5,2.81){\ttfamily nb};
+\node[above] at (7.4,2.9){\ttfamily n3};
+\node[below left] at (9.65,2.81){\ttfamily jtl1};
+\node[below left] at (11.95,2.81){\ttfamily jtl2};
+\draw[arr] (4.48,2.25)--(3.17,2.25) node[midway,below]{$I_1$};
+\draw[arr] (5.52,2.25)--(6.83,2.25) node[midway,below]{$I_2$};
+\draw[dashed,detail] (8.49,-.34)--(8.49,2.52);
+\node[sea] at (4,-.62){Three-junction core};
+\node[sea] at (10.7,-.62){JTL receiver};
+\end{tikzpicture}
+\end{center}
+\figtext{\textbf{Figure 1.} The node names match the rendered deck. JTL denotes a Josephson transmission line. Arrows show positive injection. J2 points from \code{n1} to \code{n2}. The drawing omits source resistors, shunts and the output monitor. The isolated static core ends at J3.}
+
+\sub{Units and orientation}
+Write $\Ic=I_{c1}=I_{c3}$, $\alpha=\Ic/I_{c2}$, $k=1/\alpha$, $\eta=I/\Ic$ and
+$\ell=2\pi \Ic L/\Phi_0$. The flux quantum is $\Phi_0=h/(2e)$. Let $(p,q,r)$ be the unwrapped phases of J1, J2 and J3. Identical current density gives $A_2=A_1/\alpha$. A smaller $\alpha$ therefore makes J2 larger.
+
+\sub{The two loops}
+At DC the junction currents follow the sine law. The bias separates at \code{nb}, while positive input adds to the current through the shunt inductor. With the loop integers ordered as $(n_s,n_m)$,
+\begin{align}
+ \eta_1&=\sin p+k\sin q, & \eta_2&=\sin r, &
+ \eta_b&=\eta_1+\eta_2,\\
+ \eta_s&=\eta_i+k\sin q, &
+ p-q&=\ell_s\eta_s+2\pi n_s, &
+ p+\ell_1\eta_1&=r+\ell_2\eta_2+2\pi n_m .
+\end{align}
+The input source connects to the lower terminal of J2. Increasing input at fixed $p$ lowers $q$ on the principal branch. This redistributes current in the core without adding the input directly to the bias balance.
+
+\sub{How to use this note}
+Pages 2 and 3 derive the static design and ranking. Page 4 explains the time-domain screen. Pages 5 and 6 follow the same design into a physical netlist and interpret a saved transient. Page 7 gives the reproduction settings and the distinction between a margin and a probability map.
+
+\vspace{4pt}
+\figtext{This revision follows the May 2026 two-operating-point design approach and documents the energy-matched solver and WRspice workflow in \href{https://github.com/appwagner/dcsfq-design/tree/8c4f1a8bfb67d33895e7bb59e6b3d8aa34ebc250}{revision 8c4f1a8}. All worked values are model results.}
+
+\newpage
+\topic{02}{Static synthesis}{Matching phase and energy thresholds}
+\sub{Set the idle current split}
+On the zero-winding branch at $\eta_i=0$, set $p_0=r_0=\pi/4$. Both outer junctions carry $1/\sqrt{2}$ of their critical current. J3 now shares the phase of the nominal JTL receiver. The shunt equation gives a unique principal root because its derivative is $1+\ell_s k\cos q_0>0$.
+\begin{align}
+ q_0+\ell_s k\sin q_0&=\quartpi,&
+ \eta_b&=\sqrt{2}+k\sin q_0.\\
+ \ell_1&=\frac{\ell\,\eta_{2,0}}{\eta_b},&
+ \ell_2&=\ell-\ell_1,\qquad \ell=\ell_1+\ell_2 .
+\end{align}
+The split follows from $\ell_1\eta_{1,0}=\ell_2\eta_{2,0}$. More current flows through $L_1$, so it must be the smaller inductance. Only the total $\ell$ remains to be determined for this pair $(\alpha,\ell_s)$.
+
+\sub{Follow the branch by fixing the J1 phase}
+Let $S=\eta_1$. At a chosen $p$, solve the scalar equation
+\begin{equation}
+ \ell S+p-\ell_2\eta_b-\arcsin(\eta_b-S)=0 .
+\end{equation}
+Restrict $S$ so that both sine arguments lie in $[-1,1]$. On the principal branch the left side increases with $S$. Recover $r=\arcsin(\eta_b-S)$, $q=\arcsin[(S-\sin p)/k]$ and $\eta_i=(p-q)/\ell_s-k\sin q$. Write $\etac$ for this current at $p=\pi/2$, where J1 reaches its maximum supercurrent. The coupled circuit may continue to admit equilibria past this phase.
+
+\sub{Compare the two input estimates}
+In units $\EJ=\Ic\Phi_0/(2\pi)$ the stored inductive and Josephson energy is
+\begin{equation}
+ U=\tfrac12(\ell_s\eta_s^2+\ell_1\eta_1^2+\ell_2\eta_2^2)
+    -\cos p-k\cos q-\cos r .
+\end{equation}
+The reference term $-\cos p$ rises by 2 as $p$ goes from $0$ to $\pi$. The design uses this as a target for the \emph{whole cell's} stored-energy change from idle. It is a heuristic for screening. Source work, damping and the actual saddle of a biased circuit require separate treatment.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,x=3.34cm,y=14.7cm]
+\foreach \y in {1.30,1.35,1.40,1.45,1.50}{
+ \draw[rulecolor] (.25,\y)--(3.75,\y);\node[left] at (.25,\y){\pgfmathprintnumber[fixed,precision=2,zerofill]{\y}};}
+\foreach \x in {.5,1,1.5,2,2.5,3,3.5}{\node[below] at (\x,1.28){\x};}
+\draw[detail] (.25,1.53)--(.25,1.28)--(3.75,1.28);
+\draw[detail,dashed] (1.71294,1.28)--(1.71294,1.41313);
+\draw[sea,line width=1.45pt] plot coordinates {(0.25,1.5175) (0.375,1.5127) (0.5,1.5063) (0.625,1.4986) (0.75,1.4899) (0.875,1.4805) (1,1.4706) (1.125,1.4604) (1.25,1.4501) (1.375,1.4399) (1.5,1.4298) (1.625,1.4199) (1.75,1.4103) (1.875,1.4010) (2,1.3920) (2.125,1.3834) (2.25,1.3750) (2.375,1.3671) (2.5,1.3594) (2.625,1.3521) (2.75,1.3450) (2.875,1.3383) (3,1.3319) (3.125,1.3257) (3.25,1.3198) (3.375,1.3141) (3.5,1.3087) (3.625,1.3035) (3.75,1.2984)};
+\draw[copper,line width=1.45pt,densely dashed] plot coordinates {(0.25,1.4159) (0.375,1.4186) (0.5,1.4205) (0.625,1.4217) (0.75,1.4222) (0.875,1.4222) (1,1.4217) (1.125,1.4208) (1.25,1.4196) (1.375,1.4181) (1.5,1.4164) (1.625,1.4145) (1.75,1.4125) (1.875,1.4104) (2,1.4082) (2.125,1.4059) (2.25,1.4037) (2.375,1.4013) (2.5,1.3990) (2.625,1.3967) (2.75,1.3944) (2.875,1.3921) (3,1.3898) (3.125,1.3875) (3.25,1.3853) (3.375,1.3831) (3.5,1.3810) (3.625,1.3789) (3.75,1.3768)};
+\fill[ink] (1.71294,1.41313) circle(2.3pt);
+\draw[ink,thin] (1.71294,1.41313)--(2.12,1.482) node[anchor=west]{Match at $\ell=1.71294$};
+\node[sea] at (.92,1.51){$\etac$};
+\node[copper] at (3.45,1.407){$\etau$};
+\node[rotate=90] at (-.13,1.403){Input $\eta_i$};
+\node[below] at (2,1.243){Total normalized inductance $\ell$};
+\end{tikzpicture}
+\end{center}
+\figtext{\textbf{Figure 2.} For $\alpha=0.65$ and $\ell_s=1.25$, the solver finds $\etau$ at the first bracketed root of $U(p)-U_0=2$, continuing toward $p=\pi$. Varying $\ell$ makes $\etau=\etac=1.41313$. The plot shows the threshold calculation before winding checks.}
+
+\newpage
+\topic{03}{Bias margins}{Which designs survive the static checks?}
+A solution of the nominal equations can coexist with a second flux configuration. The converter should return to its idle configuration after a pulse. A competing equilibrium gives the circuit another possible destination, so the search screens for these configurations before ranking designs.
+
+\sub{Search the neighboring windings}
+For a trial input and offset pair, choose $q,r$ as unknowns. Substitute
+$p=q+\ell_s(\eta_i+k\sin q)+2\pi n_s$ into the bias and main-loop equations. The solver starts bounded least-squares solves from a grid in $(q,r)$ and deduplicates low-residual solutions. The two rows below list the exact default offsets. Signs in a diagonal pair move together.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lXll@{}}
+\toprule
+\textbf{Input} & \textbf{Offsets $(n_s,n_m)$} & \textbf{Window for $p,r$} & \textbf{Window for $q$}\\
+\midrule
+$0$ & $(\pm1,0),(0,\pm1),(1,1),(-1,-1)$ & $[-\pi/2,\pi/2]$ & $[-\pi/2,\pi/2]$\\
+$\etasw$ & $(0,\pm1),(1,1),(-1,-1)$ & $[-\pi/2,3\pi/2]$ & $[-\pi/2,\pi/2]$\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\figtext{The implementation moves the bounds inward by a small branch margin and allows numerical tolerances. It rejects qualifying roots without a separate stability test. The list excludes mixed-sign diagonal offsets.}
+
+The phase windows distinguish a competing root from a trivial $2\pi$ relabeling. The switch test allows the outer phases to advance and omits the isolated shunt offsets. This finite search can miss a root. Increase the seed density around a finalist and check whether the boundary moves.
+
+\sub{Find the match, then freeze the design}
+The solver first probes the lower and upper limits of $\ell$. When the upper limit fails, it bisects the interval to estimate the allowed upper edge. It scans that range for a bracket of $\etau-\etac$, solves it with Brent's method and checks the candidate again. Bisection assumes a connected allowed region extending from the lower bound. Reaching the default upper limit $2\pi$ leaves the physical edge unresolved.
+
+Hold $\alpha,\ell_s,\ell_1,\ell_2$ fixed as bias changes. Solve a fresh zero-input state at each bias, then recompute the two thresholds and check the selected windings at zero and at
+\begin{equation}
+ \etasw=\max(\etac,\etau).
+\end{equation}
+The static scan uses the contiguous passing interval containing nominal bias if available, otherwise the widest passing interval. Check that nominal bias lies inside the returned bounds.
+
+\sub{What the ranking rewards}
+\begin{equation}
+ F=\frac{(\eta_{b,\max}-\eta_{b,\min})^2}{\eta_b\,\etasw}.
+\end{equation}
+The numerator rewards width quadratically. The denominator penalizes large bias and input current. Failed designs receive zero, allowing the adaptive mesh to resolve drops in merit near the boundary. Refine the highest scores with a finer bias grid before selecting a design.
+
+\textbf{Worked example.} For the match on page 2, a 41-point sweep from 0.2 to 1.6 times nominal passes from 0.200 to 1.215. The resulting $F=1.3311$ uses a width of 1.85323 in current units normalized to $\Ic$. The lower endpoint is the scan limit. The midpoint 0.7075 and the nominal setting 1.0 are different test points.
+
+\newpage
+\topic{04}{Dynamics}{What does an input ramp actually switch?}
+The resistively and capacitively shunted junction (RCSJ) model tests whether the isolated core settles after one excursion. Page 5 adds the JTL and a finite input pulse.
+
+\sub{Normalize the differential equations}
+Choose $R_1$ as the effective J1 damping resistance and $C_1$ as its capacitance. In normalized time $x=\omega_c t$, use
+\begin{equation}
+ \omega_c=\frac{2\pi \Ic R_1}{\Phi_0},\qquad
+ \beta_c=\frac{2\pi \Ic R_1^2 C_1}{\Phi_0},\qquad
+ \Omega=\frac{R_1}{R_2}.
+\end{equation}
+For $\phiv=(p,q,r)^T$, primes denote derivatives with respect to $x$. Area scaling gives $C_2=C_1/\alpha$. The junction currents, including resistive and capacitive components, are
+\begin{equation}
+ \boldsymbol\eta_J =
+ \begin{pmatrix}\sin p\\ k\sin q\\ \sin r\end{pmatrix}
+ +\operatorname{diag}(1,\Omega,1)\phiv'
+ +\beta_c\operatorname{diag}(1,k,1)\phiv''.
+\end{equation}
+In the zero-winding sector impose current conservation and both loop equations at each step,
+\begin{equation}
+ \begin{pmatrix}1&1&1\\0&-\ell_s&0\\\ell_1&\ell_1&-\ell_2\end{pmatrix}
+ \boldsymbol\eta_J+
+ \begin{pmatrix}0\\p-q\\p-r\end{pmatrix}
+ =\begin{pmatrix}\eta_b\\\ell_s\eta_i(x)\\0\end{pmatrix}.
+\end{equation}
+The integration starts from the zero-input state with zero velocities. For a ramp from zero to threshold in $x_c$ followed by an overload factor $a$, the drive is $\eta_i(x)=\etac\min(x/x_c,a)$.
+
+\sub{A static pass with repeated slips}
+The ramp notebook's fixed design $(\alpha,\ell_s,\ell)=(0.75,1.15,2.75)$ passes the static filter. Its $\etac$ is 1.46356. At $\beta_c=0.5$, $\Omega=0.01$, $x_c=1$ and $a=1.3$, the drive holds at 1.90263.
+
+\begin{center}
+\begin{tikzpicture}[x=.061cm,y=.34cm,font=\small]
+\foreach \y in {0,2,4,6,8}{
+ \draw[rulecolor] (0,\y)--(200,\y);\node[left] at (0,\y){\y};}
+\foreach \x in {0,50,100,150,200}{\node[below] at (\x,0){\x};}
+\draw[detail] (0,8)--(0,0)--(200,0);
+\draw[densely dashed,copper] (0,1)--(200,1) node[above left]{One turn};
+\draw[sea,line width=1.25pt] plot coordinates {(0,0.0000) (0.5,0.0072) (1,0.0399) (1.5,0.0877) (2,0.1189) (2.5,0.1192) (3,0.1109) (3.5,0.1196) (4,0.1503) (4.5,0.1872) (5,0.2102) (5.5,0.2101) (6,0.1940) (6.5,0.1793) (7,0.1798) (7.5,0.1952) (8,0.2136) (8.5,0.2223) (9,0.2177) (9.5,0.2066) (10,0.2000) (10.5,0.2040) (11,0.2154) (11.5,0.2255) (12,0.2278) (12.5,0.2225) (13,0.2157) (13.5,0.2140) (14,0.2191) (14.5,0.2271) (15,0.2323) (15.5,0.2318) (16,0.2275) (16.5,0.2242) (17,0.2252) (17.5,0.2301) (18,0.2353) (18.5,0.2376) (19,0.2363) (19.5,0.2336) (20,0.2328) (20.5,0.2350) (21,0.2390) (21.5,0.2423) (22,0.2432) (22.5,0.2421) (23,0.2410) (23.5,0.2417) (24,0.2444) (24.5,0.2476) (25,0.2498) (25.5,0.2503) (26,0.2499) (26.5,0.2502) (27,0.2519) (27.5,0.2547) (28,0.2575) (28.5,0.2593) (29,0.2602) (29.5,0.2609) (30,0.2625) (30.5,0.2651) (31,0.2682) (31.5,0.2712) (32,0.2736) (32.5,0.2757) (33,0.2781) (33.5,0.2813) (34,0.2855) (34.5,0.2901) (35,0.2947) (35.5,0.2994) (36,0.3044) (36.5,0.3104) (37,0.3176) (37.5,0.3262) (38,0.3360) (38.5,0.3471) (39,0.3597) (39.5,0.3747) (40,0.3928) (40.5,0.4149) (41,0.4417) (41.5,0.4737) (42,0.5115) (42.5,0.5557) (43,0.6061) (43.5,0.6611) (44,0.7175) (44.5,0.7699) (45,0.8132) (45.5,0.8471) (46,0.8768) (46.5,0.9122) (47,0.9660) (47.5,1.0483) (48,1.1517) (48.5,1.2487) (49,1.3092) (49.5,1.3141) (50,1.2717) (50.5,1.2189) (51,1.1980) (51.5,1.2223) (52,1.2681) (52.5,1.3000) (53,1.2982) (53.5,1.2699) (54,1.2418) (54.5,1.2385) (55,1.2619) (55.5,1.2930) (56,1.3097) (56.5,1.3037) (57,1.2850) (57.5,1.2730) (58,1.2802) (58.5,1.3029) (59,1.3264) (59.5,1.3377) (60,1.3353) (60.5,1.3294) (61,1.3330) (61.5,1.3516) (62,1.3803) (62.5,1.4090) (63,1.4310) (63.5,1.4484) (64,1.4706) (64.5,1.5066) (65,1.5587) (65.5,1.6206) (66,1.6815) (66.5,1.7333) (67,1.7746) (67.5,1.8084) (68,1.8382) (68.5,1.8680) (69,1.9038) (69.5,1.9551) (70,2.0330) (70.5,2.1344) (71,2.2345) (71.5,2.3027) (72,2.3172) (72.5,2.2806) (73,2.2263) (73.5,2.1981) (74,2.2159) (74.5,2.2607) (75,2.2970) (75.5,2.3010) (76,2.2755) (76.5,2.2453) (77,2.2370) (77.5,2.2569) (78,2.2885) (78.5,2.3087) (79,2.3063) (79.5,2.2884) (80,2.2740) (80.5,2.2779) (81,2.2990) (81.5,2.3235) (82,2.3373) (82.5,2.3368) (83,2.3305) (83.5,2.3319) (84,2.3483) (84.5,2.3761) (85,2.4056) (85.5,2.4290) (86,2.4469) (86.5,2.4678) (87,2.5014) (87.5,2.5514) (88,2.6127) (88.5,2.6746) (89,2.7282) (89.5,2.7708) (90,2.8051) (90.5,2.8348) (91,2.8641) (91.5,2.8985) (92,2.9472) (92.5,3.0214) (93,3.1208) (93.5,3.2229) (94,3.2967) (94.5,3.3185) (95,3.2871) (95.5,3.2326) (96,3.1991) (96.5,3.2114) (97,3.2547) (97.5,3.2938) (98,3.3024) (98.5,3.2796) (99,3.2483) (99.5,3.2363) (100,3.2532) (100.5,3.2846) (101,3.3072) (101.5,3.3076) (102,3.2907) (102.5,3.2749) (103,3.2761) (103.5,3.2956) (104,3.3205) (104.5,3.3362) (105,3.3372) (105.5,3.3308) (106,3.3306) (106.5,3.3450) (107,3.3717) (107.5,3.4015) (108,3.4257) (108.5,3.4438) (109,3.4636) (109.5,3.4950) (110,3.5428) (110.5,3.6030) (111,3.6654) (111.5,3.7203) (112,3.7644) (112.5,3.7998) (113,3.8302) (113.5,3.8595) (114,3.8927) (114.5,3.9385) (115,4.0083) (115.5,4.1049) (116,4.2086) (116.5,4.2885) (117,4.3190) (117.5,4.2944) (118,4.2405) (118.5,4.2014) (119,4.2068) (119.5,4.2476) (120,4.2895) (120.5,4.3035) (121,4.2844) (121.5,4.2524) (122,4.2362) (122.5,4.2492) (123,4.2799) (123.5,4.3052) (124,4.3091) (124.5,4.2938) (125,4.2765) (125.5,4.2747) (126,4.2920) (126.5,4.3172) (127,4.3349) (127.5,4.3380) (128,4.3319) (128.5,4.3300) (129,4.3421) (129.5,4.3675) (130,4.3975) (130.5,4.4229) (131,4.4417) (131.5,4.4607) (132,4.4900) (132.5,4.5354) (133,4.5944) (133.5,4.6573) (134,4.7137) (134.5,4.7593) (135,4.7957) (135.5,4.8264) (136,4.8554) (136.5,4.8877) (137,4.9311) (137.5,4.9970) (138,5.0907) (138.5,5.1951) (139,5.2800) (139.5,5.3183) (140,5.3004) (140.5,5.2480) (141,5.2044) (141.5,5.2034) (142,5.2411) (142.5,5.2849) (143,5.3037) (143.5,5.2884) (144,5.2564) (144.5,5.2367) (145,5.2459) (145.5,5.2755) (146,5.3028) (146.5,5.3099) (147,5.2964) (147.5,5.2782) (148,5.2736) (148.5,5.2887) (149,5.3138) (149.5,5.3332) (150,5.3382) (150.5,5.3327) (151,5.3294) (151.5,5.3394) (152,5.3634) (152.5,5.3933) (153,5.4197) (153.5,5.4391) (154,5.4573) (154.5,5.4846) (155,5.5278) (155.5,5.5853) (156,5.6483) (156.5,5.7060) (157,5.7531) (157.5,5.7906) (158,5.8220) (158.5,5.8511) (159,5.8825) (159.5,5.9237) (160,5.9857) (160.5,6.0757) (161,6.1804) (161.5,6.2701) (162,6.3163) (162.5,6.3060) (163,6.2562) (163.5,6.2086) (164,6.2006) (164.5,6.2343) (165,6.2796) (165.5,6.3032) (166,6.2923) (166.5,6.2610) (167,6.2379) (167.5,6.2428) (168,6.2708) (168.5,6.2998) (169,6.3104) (169.5,6.2992) (170,6.2804) (170.5,6.2731) (171,6.2856) (171.5,6.3102) (172,6.3313) (172.5,6.3384) (173,6.3338) (173.5,6.3293) (174,6.3370) (174.5,6.3594) (175,6.3892) (175.5,6.4164) (176,6.4367) (176.5,6.4546) (177,6.4800) (177.5,6.5208) (178,6.5767) (178.5,6.6396) (179,6.6986) (179.5,6.7473) (180,6.7860) (180.5,6.8179) (181,6.8470) (181.5,6.8778) (182,6.9169) (182.5,6.9753) (183,7.0617) (183.5,7.1660) (184,7.2596) (184.5,7.3132) (185,7.3106) (185.5,7.2641) (186,7.2134) (186.5,7.1988) (187,7.2281) (187.5,7.2739) (188,7.3019) (188.5,7.2956) (189,7.2655) (189.5,7.2397) (190,7.2404) (190.5,7.2662) (191,7.2965) (191.5,7.3103) (192,7.3017) (192.5,7.2827) (193,7.2729) (193.5,7.2828) (194,7.3066) (194.5,7.3290) (195,7.3383) (195.5,7.3347) (196,7.3294) (196.5,7.3350) (197,7.3555) (197.5,7.3849) (198,7.4129) (198.5,7.4341) (199,7.4517) (199.5,7.4755) (200,7.5139)};
+\node[rotate=90] at (-12,4){$(p-p_0)/(2\pi)$};
+\node[below] at (100,-.98){Normalized time $x$};
+\end{tikzpicture}
+\end{center}
+\figtext{\textbf{Figure 3.} J1 advances through seven full turns by $x=200$. All three net counts are seven, and the final velocity norm is about 1.09. The BDF integrator succeeds, yet the cell fails the single-pulse screen. The graph uses the idle reference.}
+
+The classifier counts full turns from idle and tracks the maximum positive excursion. J1-only requires a final count and a peak count of one on J1 plus settling. Strict applies both counts to all three and checks proximity to $\phiv_0+2\pi(1,1,1)^T$. The notebook plots advances relative to the critical state.
+\newpage
+\topic{05}{Physical implementation}{From a normalized design to WRspice}
+Return to the energy-matched design $(\alpha,\ell_s)=(0.65,1.25)$. The live notebook selects a circular J1 of diameter $d_1=1\,\mu\mathrm{m}$ and the SFQ5ee process preset. The conversion uses the junction area, so a diameter of one micrometre gives $A_1=\pi/4\,\mu\mathrm{m}^2$.
+\begin{equation}
+ \Ic=J_c A_1,\qquad C_1=C_s A_1,\qquad
+ L_j=\ell_j\frac{\Phi_0}{2\pi\Ic},\qquad I_i=\eta_i\Ic .
+\end{equation}
+With $J_c=100\,\mu\mathrm{A}/\mu\mathrm{m}^2$ and $C_s=70\,\mathrm{fF}/\mu\mathrm{m}^2$, the reference capacitance is $54.98\,\mathrm{fF}$. The following values come from the static solver and the rendered nominal deck.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}
+\toprule
+\textbf{Quantity} & \textbf{Normalized} & \textbf{Physical}\\
+\midrule
+J1 and J3 critical current & 1.000000 & $78.540\ua$\\
+J2 critical current & 1.538462 & $120.830\ua$\\
+Nominal converter bias & 1.825844 & $143.401\ua$\\
+Matched input at nominal bias & 1.413131 & $110.987\ua$\\
+\midrule
+Input shunt $L_s$ & 1.250000 & $5.238\pH$\\
+Bias legs $L_1$ and $L_2$ & 0.663383,\quad 1.049560 & $2.780,\quad 4.398\pH$\\
+Coupling and receiver inductors & 0.856472,\quad 1.712943 & $3.589,\quad 7.178\pH$\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\sub{One barrier model and explicit shunts}
+The WRspice B elements share a level-1 JJ model. The instance parameter \code{ics=} specifies each critical current. Nodes 101 through 105 are phase monitors. J2's physical voltage is $V(\mathrm{n1})-V(\mathrm{n2})$. The shared model uses $I_c R_n=1.6\,\mathrm{mV}$, $R_{\mathrm{sg}}/R_n=8$ and a gap voltage of $2.6\,\mathrm{mV}$.
+
+For target damping $\beta_c$, the J1 total subgap resistance is $R_T=\sqrt{\beta_c\Phi_0/(2\pi\Ic C_1)}$. The target for J2 is $R_T/\Omega$. The external resistor is sized in parallel with the intrinsic subgap resistance of each junction,
+\begin{equation}
+ R_{\rm ext}=\left(\frac{1}{R_{\rm target}}-\frac{1}{R_{\rm sg}}\right)^{-1},
+ \qquad L_{\rm sh}=\frac{R_{\rm ext}}{R_{\rm sheet}}L_{\rm sheet}.
+\end{equation}
+If $R_{\rm target}\geq R_{\rm sg}$ the external branch is effectively open. For the example $\beta_c=1$ and $\Omega=1/\alpha$. Standard R5 gives about $9.224\ohm$ in series with $5.221\pH$ for J1, and $5.996\ohm$ with $3.394\pH$ for J2. Shunt inductance makes the damping frequency dependent.
+
+\sub{Why the receiver has a separate supply}
+The two JTL junctions use the J1 size and $\beta_c=1$. Each has a nominal bias $\Ic/\sqrt{2}$. Thus $(r_0-\phi_{T,0})/\ell_{\rm cpl}=0$ at nominal idle. Keeping the receiver supply fixed during a converter sweep removes one source of variation. The coupling current can still change with converter bias and during switching.
+
+\newpage
+\topic{06}{Transient evidence}{Reading a transmitted pulse}
+The \href{https://github.com/appwagner/dcsfq-design/blob/8c4f1a8bfb67d33895e7bb59e6b3d8aa34ebc250/dcsfq_wrspice_live_workflow.ipynb}{archived live notebook at 8c4f1a8} records a passing transient at bias scale 0.7075. The values on this page come from its saved output. They provide a reference for a local run. The example uses the midpoint of the sampled static interval, so the input threshold differs from the nominal value on page 5.
+
+\sub{Set the input at the applied bias}
+For bias scale $b$, substitute $b\eta_b$ for the nominal bias in the two loops and set $p=\pi/2$. The threshold overlay reduces to
+\begin{align}
+ r+\ell\sin r&=\ell_1 b\eta_b+\pi/2, &
+ \sin q&=\alpha(b\eta_b-1-\sin r),\\
+ \etac(b)&=(\pi/2-q)/\ell_s-k\sin q.&&
+\end{align}
+At $b=0.7075$ this gives $164.36\ua$. The deck preview uses $1.25$ times threshold. The actual single case requests $1.5$ times threshold, or about $246.53\ua$. A $50\ohm$ input resistor therefore calls for a $12.33\,\mathrm{mV}$ source pulse. During switching the branch current is $(V_{\rm in}-V_{\rm n2})/R_{\rm in}$.
+
+\begin{center}
+\begin{tikzpicture}[x=.039cm,y=1cm,font=\small]
+\fill[sea!9] (60,0) rectangle (180,1.6);
+\foreach \x in {0,60,80,180,200,340}{\draw[rulecolor] (\x,-.06)--(\x,1.58);\node[below] at (\x,0){\x};}
+\draw[detail] (0,0)--(340,0);
+\draw[sea,line width=1.45pt] (0,.08)--(60,.08)--(80,1.1)--(180,1.1)--(200,.08)--(340,.08);
+\node at (30,.78){Before};\node at (130,.7){Hold};\node at (270,.78){After};
+\node[above] at (70,1.1){Rise};\node[above] at (190,1.1){Fall};
+\node[below] at (170,-.37){Time (ps)};
+\end{tikzpicture}
+\end{center}
+\figtext{\textbf{Figure 4.} Commanded input timing. The main bias ramps over the first 20 ps. The shaded 60--180 ps interval is the work integral. The event test includes the falling edge and the remaining trace through 340 ps.}
+
+\sub{Count transmission at each output}
+In each window, integrate the positive and negative parts of the junction voltage separately, divide by $\Phi_0$, and take the larger magnitude. Sum these counts over rise, hold, fall and after to obtain the active count. This diagnostic can include partial phase motion and ringing.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}Xrrrrrr@{}}
+\toprule
+\textbf{Junction} & \textbf{Before} & \textbf{Rise} & \textbf{Hold} & \textbf{Fall} & \textbf{After} & \textbf{Active}\\
+\midrule
+J3    & 0.097 & 0.095 & 0.964 & 0.096 & 0.008 & \textbf{1.164}\\
+JTL1  & 0.111 & 0.049 & 1.021 & 0.061 & 0.006 & \textbf{1.137}\\
+JTL2  & 0.119 & 0.021 & 1.181 & 0.034 & 0.012 & \textbf{1.249}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+All three have a pre-pulse count below 0.95 and active counts from 0.95 to strictly below 2, with a $10^{-6}$ guard at the upper limit. A quiet case requires both counts below 0.95 at each output. J1 and J2 remain diagnostic. Inspect signed areas and waveforms separately if polarity or reset matters.
+
+\textbf{Work.} The integral of $V_{\rm nb}I_{\rm bias}+V_{\rm n2}I_{\rm in}$ over rise and hold is $4.904\times10^{-19}\,\mathrm{J}$, or $3.019\,\Ic\Phi_0$. It excludes the separate JTL supply and the falling edge. The static energy unit $\EJ$ is smaller by $2\pi$, and stored energy is a different quantity from delivered work.
+
+\newpage
+\topic{07}{Reproduction}{Comparing margins and simulated yield}
+Fix the load, pulse shape and current scale before comparing operating regions. A point passes a different test in each of the four experiments below.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}p{.24\linewidth}X@{}}
+\toprule
+\textbf{Experiment} & \textbf{Meaning of a passing sample}\\
+\midrule
+Static bias sweep & The fixed geometry admits an idle state and an energy crossing. The specified competing-root checks pass at idle and switch.\\
+\addlinespace
+WRspice margin & The low input stays quiet and the high input transmits once at all outputs. By default the threshold follows the applied bias.\\
+\addlinespace
+Live operating map & Each point commands a pulse. With \code{expected_pulse_mode="always"}, a missing pulse fails even below the analytic curve.\\
+\addlinespace
+Process sweep & The pass fraction estimates yield for the selected test. Fixing the input and recomputing it per sample measure different tolerances.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\sub{Reproduce the worked design}
+\textbf{1. Static point.} In the live notebook leave \code{MARGIN_DF_PATH} unset. Use $\alpha=0.65$, $\ell_s=1.25$, 10 forbidden-root seeds per axis, 50 energy samples, 50 inductance samples and a boundary tolerance of $10^{-7}$. Expect $q_0=0.270860$ rad, $U_0=-2.113158$, $U_c=-0.113158$ and $\ell=1.712943$. The bias scan uses 41 settings, 81 energy samples and eight seeds per axis.
+
+\textbf{2. One transient.} Use the SFQ5ee preset, standard R5, the receiver on its fixed supply and a 0.25 ps output step. The input delay, rise, hold and fall are 60, 20, 100 and 20 ps with a 1 ns period. Check the single case with simulator exceptions enabled. Compare the saved branch currents and the output counts on page 6 before starting a sweep.
+
+\textbf{3. Variation.} The live example sets global and local fractional standard deviations of 5\% and 2\% for $J_c$, and 3\% and 3\% for inductance. Its standard resistor settings use a 3\% common term and 0.7\% local variation. The fixed and adaptive examples each use 100 draws per point, with seeds 1 and 2 respectively. Record which version of the model and wrapper produced the results.
+
+\sub{Check the boundary}
+The transient margin uses the widest passing interval. Interior edges lie halfway between adjacent pass and fail samples. The adaptive map adds Delaunay edge midpoints where outcomes change or probabilities are uncertain. Plot the samples over the contours. Expand clipped scans and repeat marginal cases with finer timing.
+
+A fixed-grid summary labels a point as passing at a fraction of 0.5. A 95\% target requires checking \code{pass_probability} directly. At 100 draws, 95 passes have a binomial standard error of about 2.2 percentage points. Simulator errors can also enter the failure count. Inspect them before attributing a boundary to the circuit.
+
+\figtext{\textbf{References.} \href{https://github.com/appwagner/dcsfq-design}{Project source and notebooks}. Whiteley Research, \emph{WRspice Reference Manual}, 4.3.22, pp.\ 133--134, JJ instance parameters. MIT Lincoln Laboratory, \emph{SFQ5ee Model Guide}, 2022, v1. See the README for \href{https://github.com/wrcad/xictools}{XicTools}, \href{https://github.com/BBN-Q/pyWRspice}{pyWRspice} and \href{https://github.com/BBN-Q/Adapt}{Adapt} installation.}
+\end{document}
