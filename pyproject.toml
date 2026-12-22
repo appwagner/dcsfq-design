@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dcsfq-design"
+version = "0.1.0"
+description = "Static synthesis, RCSJ dynamics and WRspice analysis of DC-to-SFQ converters"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=2.0", "scipy>=1.13", "pandas>=2.2.2", "matplotlib>=3.9"]
+
+[project.optional-dependencies]
+# The BBN-Q pyWRspice binary reader uses NumPy fromstring in binary mode.
+wrspice = ["numpy<2.3", "setuptools>=69", "wheel"]
+notebook = ["jupyterlab>=4", "ipykernel>=6", "ipywidgets>=8", "tqdm>=4.64", "pyarrow>=16.1"]
+
+[project.urls]
+Repository = "https://github.com/appwagner/dcsfq-design"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["dcsfq_design_flow", "dcsfq_dynamic_flow", "dcsfq_wrspice_flow"]

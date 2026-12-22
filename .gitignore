@@ -2,3 +2,17 @@
 *.png
 *.jpeg
 *.pdf
+!docs/dcsfq_design_note.pdf
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.ipynb_checkpoints/
+*.parquet
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.fls
+docs/*.fdb_latexmk
